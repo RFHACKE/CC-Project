@@ -12,7 +12,10 @@ language, runs it through two phases, and reports the results:
    syntax error with its line and column, plus a result for every statement.
 
 The design (token regular expressions, DFAs, the CFG, error recovery, test plan)
-is described in [docs/DESIGN.md](docs/DESIGN.md).
+is described in [docs/DESIGN.md](docs/DESIGN.md). The same material, with sample
+outputs and test results, is in the Word report
+[docs/Project_Report.docx](docs/Project_Report.docx); fill in your name, roll
+number, instructor and date on its title page before submitting.
 
 ## Project layout
 
@@ -25,6 +28,7 @@ tests/test_main.cpp      131 unit checks for the lexer and parser
 tests/run_examples.sh    checks the verdict for every example program
 examples/*.src           sample inputs: valid code, lexical errors, syntax errors
 docs/DESIGN.md           design and test document
+docs/Project_Report.docx project report in Word format, ready to submit
 ```
 
 ## Getting started: step by step
