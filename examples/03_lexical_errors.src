@@ -1,0 +1,7 @@
+int count = 10;
+int 2value = 5;          // identifier cannot start with a digit
+float price = 3.14.15;   // malformed number
+int total = count @ 2;   // invalid character
+bool ok = count & 1;     // single '&' is not an operator
+string msg = "hello;     // unterminated string
+char c = 'xy';           // more than one character

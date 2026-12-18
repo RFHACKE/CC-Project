@@ -1,0 +1,13 @@
+# Build output
+minicc
+minicc.exe
+tests/run_tests
+tests/run_tests.exe
+*.o
+*.obj
+*.exe
+# IDE files
+.vs/
+*.dev
+*.layout
+*.vcxproj.user

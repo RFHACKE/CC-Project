@@ -1,0 +1,27 @@
+/* Sample program: sum of the even numbers from 1 to 10.
+   Block comments and line comments are removed by the lexer. */
+int total = 0;          // running sum
+float rate = 2.5e-1;
+char grade = 'A';
+string name = "mini compiler";
+bool done = false;
+
+int square(int n) {
+    return n * n;
+}
+
+int main() {
+    int i;
+    for (i = 1; i <= 10; i++) {
+        if (i % 2 == 0 && !done) {
+            total += square(i);
+        } else {
+            continue;
+        }
+    }
+    while (total > 100 || rate < 1.0) {
+        total = total - (10 + 2) * 3;
+        rate *= 2;
+    }
+    return 0;
+}
