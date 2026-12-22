@@ -1,0 +1,13 @@
+{
+  "name": "cc-project-mini-compiler",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mini Compiler (C++11) with Express API and React + Vite frontend.",
+  "scripts": {
+    "build:compiler": "g++ -std=c++11 -Wall -O2 -o minicc.exe src/Lexer.cpp src/Parser.cpp src/main.cpp",
+    "dev": "node scripts/dev.js",
+    "build": "npm run build:compiler && npm --prefix frontend run build",
+    "start:server": "npm --prefix server start",
+    "dev:frontend": "npm --prefix frontend run dev"
+  }
+}

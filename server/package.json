@@ -1,0 +1,14 @@
+{
+  "name": "mini-compiler-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Minimal Express backend that runs the existing C++11 minicc compiler.",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^5.1.0"
+  }
+}

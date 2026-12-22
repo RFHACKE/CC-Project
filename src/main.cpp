@@ -8,6 +8,7 @@
 // Options:
 //   -t, --tree     also print the syntax tree
 //   -q, --quiet    do not print the token table
+//   -j, --json     output machine-readable JSON report
 //   -h, --help     show help
 //
 // Exit status: 0 = no errors, 1 = lexical or syntax errors, 2 = usage / file error.
@@ -28,7 +29,8 @@ namespace {
 struct Options {
     bool showTree;
     bool showTokens;
-    Options() : showTree(false), showTokens(true) {}
+    bool jsonOutput;
+    Options() : showTree(false), showTokens(true), jsonOutput(false) {}
 };
 
 const char* const kRule  = "------------------------------------------------------------------------";
@@ -78,6 +80,174 @@ const char* statusText(StatementStatus s) {
         case StatementStatus::LexicalError: return "Lexical Error";
     }
     return "?";
+}
+
+std::string jsonEscape(const std::string& s) {
+    std::ostringstream out;
+    for (std::size_t i = 0; i < s.size(); ++i) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        switch (c) {
+            case '"':  out << "\\\""; break;
+            case '\\': out << "\\\\"; break;
+            case '\b': out << "\\b";  break;
+            case '\f': out << "\\f";  break;
+            case '\n': out << "\\n";  break;
+            case '\r': out << "\\r";  break;
+            case '\t': out << "\\t";  break;
+            default:
+                if (c < 0x20) {
+                    out << "\\u"
+                        << std::hex << std::setw(4) << std::setfill('0')
+                        << static_cast<int>(c)
+                        << std::dec << std::setfill(' ');
+                } else {
+                    out << static_cast<char>(c);
+                }
+                break;
+        }
+    }
+    return out.str();
+}
+
+std::string sourceLineAt(const std::vector<std::string>& lines, int line) {
+    if (line < 1 || line > static_cast<int>(lines.size())) return "";
+    return lines[line - 1];
+}
+
+// Runs both phases on one piece of source and prints a JSON report.
+// Returns true if no lexical or syntax errors were found.
+bool analyzeJson(const std::string& source) {
+    std::vector<std::string> lines = splitLines(source);
+
+    Lexer lexer(source);
+    std::vector<Token> tokens = lexer.tokenize();
+    const std::vector<LexicalError>& lexErrors = lexer.errors();
+    std::size_t tokenCount = tokens.size() - 1;          // without EOF
+
+    Parser parser(tokens);
+    parser.parse();
+    const std::vector<SyntaxError>& synErrors = parser.errors();
+    const std::vector<StatementInfo>& stmts = parser.statements();
+
+    int keywords = 0;
+    int identifiers = 0;
+    int integers = 0;
+    int floats = 0;
+    int strings = 0;
+    int chars = 0;
+    int operators = 0;
+    int delimiters = 0;
+    int errorTokens = 0;
+    std::map<std::string, int> perType;
+
+    for (std::size_t i = 0; i < tokenCount; ++i) {
+        const Token& t = tokens[i];
+        perType[tokenTypeName(t.type)]++;
+        switch (t.type) {
+            case TokenType::Keyword:    keywords++;    break;
+            case TokenType::Identifier: identifiers++; break;
+            case TokenType::Integer:    integers++;    break;
+            case TokenType::Float:      floats++;      break;
+            case TokenType::String:     strings++;     break;
+            case TokenType::Char:       chars++;       break;
+            case TokenType::Operator:   operators++;   break;
+            case TokenType::Delimiter:  delimiters++;  break;
+            case TokenType::Error:      errorTokens++; break;
+            case TokenType::EndOfFile:                 break;
+        }
+    }
+
+    bool ok = lexErrors.empty() && synErrors.empty();
+    const char* status = ok
+        ? "Syntax Valid"
+        : (synErrors.empty() ? "Lexical Error" : "Syntax Error");
+
+    std::cout << "{\n";
+    std::cout << "  \"status\": \"" << status << "\",\n";
+    std::cout << "  \"valid\": " << (ok ? "true" : "false") << ",\n";
+
+    std::cout << "  \"summary\": {\n";
+    std::cout << "    \"totalTokens\": " << tokenCount << ",\n";
+    std::cout << "    \"keywords\": " << keywords << ",\n";
+    std::cout << "    \"identifiers\": " << identifiers << ",\n";
+    std::cout << "    \"integers\": " << integers << ",\n";
+    std::cout << "    \"floats\": " << floats << ",\n";
+    std::cout << "    \"strings\": " << strings << ",\n";
+    std::cout << "    \"chars\": " << chars << ",\n";
+    std::cout << "    \"operators\": " << operators << ",\n";
+    std::cout << "    \"delimiters\": " << delimiters << ",\n";
+    std::cout << "    \"errorTokens\": " << errorTokens << ",\n";
+    std::cout << "    \"commentsRemoved\": " << lexer.commentCount() << ",\n";
+    std::cout << "    \"statements\": " << stmts.size() << ",\n";
+    std::cout << "    \"lexicalErrors\": " << lexErrors.size() << ",\n";
+    std::cout << "    \"syntaxErrors\": " << synErrors.size() << ",\n";
+    std::cout << "    \"byType\": {";
+    bool firstType = true;
+    for (std::map<std::string, int>::const_iterator it = perType.begin(); it != perType.end(); ++it) {
+        std::cout << (firstType ? "" : ", ")
+                  << "\"" << jsonEscape(it->first) << "\": " << it->second;
+        firstType = false;
+    }
+    std::cout << "}\n";
+    std::cout << "  },\n";
+
+    std::cout << "  \"tokens\": [";
+    for (std::size_t i = 0; i < tokenCount; ++i) {
+        const Token& t = tokens[i];
+        std::cout << (i == 0 ? "\n" : ",\n")
+                  << "    {\"no\": " << (i + 1)
+                  << ", \"lexeme\": \"" << jsonEscape(printable(t.lexeme)) << "\""
+                  << ", \"type\": \"" << jsonEscape(tokenTypeName(t.type)) << "\""
+                  << ", \"line\": " << t.line
+                  << ", \"column\": " << t.column << "}";
+    }
+    if (tokenCount > 0) std::cout << "\n  ";
+    std::cout << "],\n";
+
+    std::cout << "  \"lexicalErrors\": [";
+    for (std::size_t i = 0; i < lexErrors.size(); ++i) {
+        const LexicalError& e = lexErrors[i];
+        std::ostringstream id;
+        id << "L" << (i + 1);
+        std::cout << (i == 0 ? "\n" : ",\n")
+                  << "    {\"id\": \"" << id.str() << "\""
+                  << ", \"line\": " << e.line
+                  << ", \"column\": " << e.column
+                  << ", \"message\": \"" << jsonEscape(e.message) << "\""
+                  << ", \"sourceLine\": \"" << jsonEscape(sourceLineAt(lines, e.line)) << "\"}";
+    }
+    if (!lexErrors.empty()) std::cout << "\n  ";
+    std::cout << "],\n";
+
+    std::cout << "  \"statements\": [";
+    for (std::size_t i = 0; i < stmts.size(); ++i) {
+        const StatementInfo& s = stmts[i];
+        std::cout << (i == 0 ? "\n" : ",\n")
+                  << "    {\"line\": " << s.line
+                  << ", \"statement\": \"" << jsonEscape(s.kind) << "\""
+                  << ", \"depth\": " << s.depth
+                  << ", \"result\": \"" << jsonEscape(statusText(s.status)) << "\"}";
+    }
+    if (!stmts.empty()) std::cout << "\n  ";
+    std::cout << "],\n";
+
+    std::cout << "  \"syntaxErrors\": [";
+    for (std::size_t i = 0; i < synErrors.size(); ++i) {
+        const SyntaxError& e = synErrors[i];
+        std::ostringstream id;
+        id << "S" << (i + 1);
+        std::cout << (i == 0 ? "\n" : ",\n")
+                  << "    {\"id\": \"" << id.str() << "\""
+                  << ", \"line\": " << e.line
+                  << ", \"column\": " << e.column
+                  << ", \"message\": \"" << jsonEscape(e.message) << "\""
+                  << ", \"sourceLine\": \"" << jsonEscape(sourceLineAt(lines, e.line)) << "\"}";
+    }
+    if (!synErrors.empty()) std::cout << "\n  ";
+    std::cout << "]\n";
+    std::cout << "}\n";
+
+    return ok;
 }
 
 // Runs both phases on one piece of source and prints the full report.
@@ -213,6 +383,7 @@ void printHelp() {
         "Options:\n"
         "  -t, --tree     also print the syntax tree\n"
         "  -q, --quiet    do not print the token table\n"
+        "  -j, --json     output machine-readable JSON report\n"
         "  -h, --help     show this help\n\n"
         "Exit status: 0 = valid, 1 = lexical/syntax errors found, 2 = usage or file error\n";
 }
@@ -281,6 +452,7 @@ int main(int argc, char* argv[]) {
         std::string arg = argv[i];
         if (arg == "-t" || arg == "--tree")       opt.showTree = true;
         else if (arg == "-q" || arg == "--quiet") opt.showTokens = false;
+        else if (arg == "-j" || arg == "--json")  opt.jsonOutput = true;
         else if (arg == "-h" || arg == "--help")  { printHelp(); return 0; }
         else if (arg.size() > 1 && arg[0] == '-') {
             std::cerr << "minicc: unknown option '" << arg << "' (try --help)\n";
@@ -311,6 +483,9 @@ int main(int argc, char* argv[]) {
         std::ostringstream buf;
         buf << in.rdbuf();
         source = buf.str();
+    }
+    if (opt.jsonOutput) {
+        return analyzeJson(source) ? 0 : 1;
     }
     return analyze(source, file, opt) ? 0 : 1;
 }
